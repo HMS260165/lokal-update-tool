@@ -4,6 +4,6 @@
     Name        = 'Lokal-Update-Tool'
     Version     = '1.1.1'
     BaseVersion = '5.3.1'
-    BaseCommit  = '3c5b06ad1bf972270c3078cf01b81f7477c72b6d'
+    BaseCommit  = 'd98aa4d106acc9bea98f6965f9f8f1824d044ebc'
     Description = 'Einzelplatz ohne Domäne: Windows Update (optional mit Treibern), Programme per winget, Reparatur von Windows Update, automatisches Update nach Zeitplan, Geräteprüfung, lokale Sicherheitsvorlagen, Kennwortrichtlinie, Benutzer und Drucker.'
 }
