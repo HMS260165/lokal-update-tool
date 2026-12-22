@@ -308,10 +308,22 @@ function Test-DUReachability {
 
 # Skriptblock, der remote auf jedem Client läuft
 $script:RemoteBlock = {
-    param([string]$WorkerText, [string]$JobJson, [string]$WorkDir, [int]$TimeoutMinutes)
+    param([string]$WorkerText, [string]$JobJson, [string]$WorkDir, [int]$TimeoutMinutes, [string]$InstallerText, [string]$ScheduledJobJson)
     $ErrorActionPreference = 'Stop'
     $taskName = 'LokalUpdate-Worker'
+    $upgrade = $null
     try {
+        # ab v5.8: dauerhaft installierten Worker (geplanter Task LokalUpdate-Scheduled) bei jedem Scan/Update auf die aktuelle Version bringen
+        # (Worker.ps1, version.txt, job-scheduled.json, Task). Fehler hier brechen den eigentlichen Lauf nicht ab.
+        if ($InstallerText -and $ScheduledJobJson -and ((Get-ScheduledTask -TaskName 'LokalUpdate-Scheduled' -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $WorkDir 'job-scheduled.json')))) {
+            try {
+                . ([scriptblock]::Create($InstallerText)) -LibraryOnly
+                $u = Install-DUClientCore -WorkerText $WorkerText -JobJson $ScheduledJobJson -WorkDir $WorkDir
+                $upgrade = [pscustomobject]@{ Action = [string]$u.Action; Version = [string]$u.Version; PreviousVersion = [string]$u.PreviousVersion; Error = [string]$u.Error; Steps = @($u.Steps) }
+            }
+            catch { $upgrade = [pscustomobject]@{ Action = 'Failed'; Version = ''; PreviousVersion = ''; Error = $_.Exception.Message; Steps = @() } }
+            $ErrorActionPreference = 'Stop'
+        }
         if (-not (Test-Path $WorkDir)) { New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null }
         # Nur SYSTEM und Administratoren dürfen den Arbeitsordner beschreiben
         & icacls.exe $WorkDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
@@ -369,10 +381,10 @@ $script:RemoteBlock = {
         }
         Start-Sleep -Seconds 1
         $json = Get-Content $resultPath -Raw -Encoding UTF8
-        [pscustomobject]@{ Ok = $true; Json = $json; Error = $null }
+        [pscustomobject]@{ Ok = $true; Json = $json; Error = $null; WorkerUpgrade = $upgrade }
     }
     catch {
-        [pscustomobject]@{ Ok = $false; Json = $null; Error = $_.Exception.Message }
+        [pscustomobject]@{ Ok = $false; Json = $null; Error = $_.Exception.Message; WorkerUpgrade = $upgrade }
     }
     finally {
         Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
@@ -797,6 +809,13 @@ function Invoke-DomainUpdate {
     $jobJson    = New-DUJobJson -Config $cfg -ScanOnly ([bool]$ScanOnly) -Selection $Selection
     if ($Selection) { Write-DULog "Installiere nur die Auswahl ($(@($Selection.Keys).Count) Computer)." }
     $workerText = Get-DUWorkerText
+    # ab v5.8: installierte Worker bei jedem Scan/Update mitziehen und das Client-Paket auf der Freigabe aktuell halten
+    $instText = ''; $schedJson = ''
+    if ($cfg.Deployment.AutoUpgradeWorker -ne $false -and -not (Test-DULokal) -and -not $Internal) {
+        $instText = Get-DUInstallerText
+        $schedJson = New-DUJobJson -Config $cfg -ScanOnly ($cfg.Deployment.Schedule.Mode -eq 'Scan') -Scheduled
+        Update-DUWorkerPackageIfStale -Config $cfg -ScheduledJobJson $schedJson
+    }
 
     # --- Parallele Ausführung -----------------------------------------------------
     $raw = @{}
@@ -807,7 +826,7 @@ function Invoke-DomainUpdate {
         }
         Write-DULog "Starte Worker lokal auf $lt ..."
         # Als Hintergrundjob, damit der Fortschritt alle 10 s gemeldet werden kann
-        $lj = Start-Job -ScriptBlock $script:RemoteBlock -ArgumentList $workerText, $jobJson, $cfg.Execution.WorkDir, ([int]$cfg.Execution.TimeoutMinutes)
+        $lj = Start-Job -ScriptBlock $script:RemoteBlock -ArgumentList $workerText, $jobJson, $cfg.Execution.WorkDir, ([int]$cfg.Execution.TimeoutMinutes), $instText, $schedJson
         $t0 = Get-Date; $lastL = @{}; $lb = [datetime]::MinValue; $script:DUStallWarned = @{}
         $stallL = if ($cfg.Execution.StallMinutes) { [int]$cfg.Execution.StallMinutes } else { 10 }
         while ($lj.State -eq 'Running' -or $lj.State -eq 'NotStarted') {
@@ -819,14 +838,14 @@ function Invoke-DomainUpdate {
         }
         $lr = Receive-Job $lj -ErrorAction SilentlyContinue | Where-Object { $_ -and $_.PSObject.Properties['Ok'] } | Select-Object -First 1
         Remove-Job $lj -Force -ErrorAction SilentlyContinue
-        $raw[$lt] = if ($lr) { [pscustomobject]@{ Ok = $lr.Ok; Json = $lr.Json; Error = $lr.Error } } else { [pscustomobject]@{ Ok = $false; Json = $null; Error = 'Lokaler Lauf ohne Ergebnis' } }
+        $raw[$lt] = if ($lr) { [pscustomobject]@{ Ok = $lr.Ok; Json = $lr.Json; Error = $lr.Error; WorkerUpgrade = $lr.WorkerUpgrade } } else { [pscustomobject]@{ Ok = $false; Json = $null; Error = 'Lokaler Lauf ohne Ergebnis' } }
         Write-DULog "$lt : Worker $(if ($raw[$lt].Ok) { 'fertig' } else { 'Fehler: ' + $raw[$lt].Error })"
     }
     if ($remoteOnline) {
         $icm = @{
             ComputerName  = $remoteOnline
             ScriptBlock   = $script:RemoteBlock
-            ArgumentList  = $workerText, $jobJson, $cfg.Execution.WorkDir, [int]$cfg.Execution.TimeoutMinutes
+            ArgumentList  = $workerText, $jobJson, $cfg.Execution.WorkDir, [int]$cfg.Execution.TimeoutMinutes, $instText, $schedJson
             ThrottleLimit = $cfg.Execution.ThrottleLimit
             SessionOption = New-PSSessionOption -IdleTimeout ([int](($cfg.Execution.TimeoutMinutes + 15) * 60000)) -OperationTimeout 0
             AsJob         = $true
@@ -885,6 +904,16 @@ function Invoke-DomainUpdate {
             Start-Sleep -Seconds 3
         }
         Remove-Job $rjob -Force -ErrorAction SilentlyContinue
+    }
+
+    # --- installierte Worker: Ergebnis der Aktualisierung melden ---------------------
+    foreach ($k in @($raw.Keys)) {
+        $u = $raw[$k].WorkerUpgrade; if (-not $u) { continue }
+        switch ([string]$u.Action) {
+            'UpToDate' { }
+            'Failed'   { Write-DULog "$k : Installierter Worker konnte nicht aktualisiert werden: $($u.Error)" 'WARN' }
+            default    { Write-DULog "$k : Installierter Worker $(if ($u.PreviousVersion -and $u.PreviousVersion -ne $u.Version) { "von v$($u.PreviousVersion) auf v$($u.Version) aktualisiert" } else { "v$($u.Version) aufgefrischt (Einstellungen/Task)" })$(if (@($u.Steps).Count) { ' - ' + (@($u.Steps) -join '; ') })" 'OK' }
+        }
     }
 
     # --- Ergebnisse aufbereiten ---------------------------------------------------
@@ -1443,6 +1472,29 @@ function Get-DUWorkerStatus {
         Write-DULog "$($o.ComputerName) : $txt"
         $o
     }
+}
+
+function Update-DUWorkerPackageIfStale {
+    # ab v5.8: Client-Paket auf Deployment.PackageShare neu veröffentlichen, wenn dort ein älterer Worker oder andere Einstellungen liegen.
+    # Nur aufwärts (nie eine neuere Version auf der Freigabe überschreiben); Fehler werden nur protokolliert.
+    param([hashtable]$Config, [string]$ScheduledJobJson)
+    $share = [string]$Config.Deployment.PackageShare
+    if (-not $share) { return }
+    try {
+        $cur = Get-DUWorkerVersion
+        $vf = Join-Path $share 'version.txt'; $jf = Join-Path $share 'job-scheduled.json'
+        if (-not (Test-Path -LiteralPath $share)) { Write-DULog "Client-Paket: Freigabe $share nicht erreichbar - Worker-Paket nicht geprüft." 'WARN'; return }
+        $have = if (Test-Path -LiteralPath $vf) { ([string](Get-Content -LiteralPath $vf -Raw -ErrorAction Stop)).Trim() } else { '' }
+        $hv = $null; $cv = $null; [void][version]::TryParse($have, [ref]$hv); [void][version]::TryParse($cur, [ref]$cv)
+        if ($hv -and $cv -and $hv -gt $cv) { Write-DULog "Client-Paket auf $share ist neuer (v$have) als dieses Toolkit (v$cur) - bleibt unverändert." 'WARN'; return }
+        $oldJob = if (Test-Path -LiteralPath $jf) { ([string](Get-Content -LiteralPath $jf -Raw -Encoding UTF8)).Trim() } else { '' }
+        $inf = Join-Path $share 'Install-DUClient.ps1'
+        $sameInst = (Test-Path -LiteralPath $inf) -and (([string](Get-Content -LiteralPath $inf -Raw -Encoding UTF8)).Trim() -replace "`r", '') -eq ((Get-DUInstallerText).Trim() -replace "`r", '')
+        if ($hv -and $cv -and $hv -eq $cv -and $oldJob -eq $ScheduledJobJson.Trim() -and $sameInst) { return }
+        Write-DULog "Client-Paket auf $share ist veraltet (v$(if ($have) { $have } else { '?' }), aktuell v$cur$(if ($hv -eq $cv) { ', Einstellungen oder Installer geändert' })) - veröffentliche neu, damit die Clients per GPO nicht auf die alte Version zurückfallen ..."
+        Publish-DUWorkerPackage -Path $share -ConfigPath $Config._ConfigPath | Out-Null
+    }
+    catch { Write-DULog "Client-Paket auf $share konnte nicht aktualisiert werden: $($_.Exception.Message)" 'WARN' }
 }
 
 function Publish-DUWorkerPackage {
@@ -3397,6 +3449,7 @@ $script:SystemInfoBlock = {
     $has = { param($c) [bool](Get-Command $c -ErrorAction SilentlyContinue) }
     $sec = { param([string]$Name, [scriptblock]$Body) try { & $Body } catch { $warn.Add("${Name}: $($_.Exception.Message)") } }
     $g = { param($c, $f, $ns) $p = @{ ClassName = $c; ErrorAction = 'SilentlyContinue' }; if ($f) { $p.Filter = $f }; if ($ns) { $p.Namespace = $ns }; try { Get-CimInstance @p } catch { } }
+    #<AV-ERKENNUNG>#
     $o.Collected    = (Get-Date).ToString('s')
     $o.ComputerName = $env:COMPUTERNAME
     $os = & $g Win32_OperatingSystem; $cs = & $g Win32_ComputerSystem; $bios = & $g Win32_BIOS
@@ -3508,9 +3561,9 @@ $script:SystemInfoBlock = {
         $o.RebootPending = ($pend -join ', ')
     }
     & $sec 'Virenschutz' {
-        $o.Defender = 'n/v'
+        $o.Defender = 'n/v'; $mp = $null
         if (& $has 'Get-MpComputerStatus') { try { $mp = Get-MpComputerStatus -ErrorAction Stop; $o.Defender = "Echtzeit: $($mp.RealTimeProtectionEnabled), Signaturen $(([datetime]$mp.AntivirusSignatureLastUpdated).ToString('yyyy-MM-dd')) ($($mp.AntivirusSignatureAge) Tage)" } catch { } }
-        $o.Antivirus = @(& $g AntiVirusProduct $null 'root\SecurityCenter2' | ForEach-Object { $_.displayName })   # nur Clients
+        $o.Antivirus = @(& $avScan $mp)
         $o.Battery = @(& $g Win32_Battery | ForEach-Object { "$($_.Name) $($_.EstimatedChargeRemaining) %" })
     }
     & $sec 'Sicherheit' {
@@ -3541,10 +3594,15 @@ $script:SystemInfoBlock = {
             if ($grp) { $adm = @(& $g Win32_GroupUser | Where-Object { $_.GroupComponent.Name -eq $grp.Name -and $_.GroupComponent.Domain -eq $grp.Domain } | ForEach-Object { "$($_.PartComponent.Domain)\$($_.PartComponent.Name)" }) }
         }
         $s.LocalAdmins = ($adm -join ', '); $s.LocalAdminCount = $adm.Count
-        # lokale Konten: aktiv + Kennwort läuft nie ab
-        $s.PwdNeverExpires = (@(& $g Win32_UserAccount 'LocalAccount=True' | Where-Object { -not $_.Disabled -and -not $_.PasswordExpires } | ForEach-Object Name) -join ', ')
-        $s.GuestEnabled = [bool](@(& $g Win32_UserAccount 'LocalAccount=True' | Where-Object { $_.SID -match '-501$' -and -not $_.Disabled }).Count)
-        $s.Smb1 = try { [string](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters' -ErrorAction Stop).SMB1 } catch { '' }
+        # lokale Konten: aktiv + Kennwort läuft nie ab (Domänencontroller haben keine)
+        $acc = @(& $g Win32_UserAccount 'LocalAccount=True' | Where-Object { $_ })
+        $s.IsDC = [bool]([int]$cs.DomainRole -ge 4); $s.LocalAccounts = $acc.Count
+        $s.PwdNeverExpires = (@($acc | Where-Object { -not $_.Disabled -and -not $_.PasswordExpires } | ForEach-Object Name) -join ', ')
+        $s.GuestEnabled = [bool](@($acc | Where-Object { $_.SID -match '-501$' -and -not $_.Disabled }).Count)
+        # SMBv1-Server: der Registrierungswert fehlt im Normalfall, dann gilt die Vorgabe der Windows-Version -> wirksame Einstellung abfragen
+        $s.Smb1 = ''
+        if (& $has 'Get-SmbServerConfiguration') { try { $sm = (Get-SmbServerConfiguration -ErrorAction Stop).EnableSMB1Protocol; if ($null -ne $sm) { $s.Smb1 = [string][int][bool]$sm } } catch { } }
+        if (-not $s.Smb1) { $s.Smb1 = try { [string](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters' -ErrorAction Stop).SMB1 } catch { '' } }
         $s.RdpEnabled = [bool]((Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -ErrorAction SilentlyContinue).fDenyTSConnections -eq 0)
         $s.UacEnabled = [bool]((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction SilentlyContinue).EnableLUA -ne 0)
         $s.LapsInstalled = [bool]((Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\LAPS') -or (Test-Path "$env:ProgramFiles\LAPS\CSE\AdmPwd.dll") -or (Get-Command Get-LapsADPassword -ErrorAction SilentlyContinue))
@@ -3637,7 +3695,7 @@ function Get-DUSystemInfo {
         }
         return
     }
-    foreach ($r in Invoke-DUOnTargets -ComputerName $ComputerName -ScriptBlock $script:SystemInfoBlock -ArgumentList $cfg.Execution.WorkDir, ([bool]$NoSoftware), ([int]$EventDays) -Credential $Credential) {
+    foreach ($r in Invoke-DUOnTargets -ComputerName $ComputerName -ScriptBlock (Add-DUAvDetection $script:SystemInfoBlock) -ArgumentList $cfg.Execution.WorkDir, ([bool]$NoSoftware), ([int]$EventDays) -Credential $Credential) {
         $key = ($r.ComputerName -split '\.')[0].ToUpper()
         $f = Join-Path $dir "$key.json"
         if (-not $r.Ok) {
@@ -3701,7 +3759,7 @@ table{font-size:10px;page-break-inside:auto}tr{page-break-inside:avoid}th,.bar i
             'Letzter Start' = "$($o.LastBoot -replace 'T', ' ') (Laufzeit $($o.UptimeHours) h)"; 'Neustart ausstehend' = $(if ($o.RebootPending) { $o.RebootPending } else { 'nein' })
             'Letztes Update' = $o.LastUpdate; 'Letzter Hotfix' = $o.LastHotfix; 'Letzter DomainUpdate-Lauf' = ($o.LastDomainUpdate -replace 'T', ' ')
             'Angemeldet' = (@($o.Users) -join ', '); 'CPU' = $cpu; 'RAM' = "$($o.RamGB) GB (frei $($o.RamFreeGB) GB), $(@($o.RamModules).Count) von $($o.RamSlots) Steckplätzen belegt"
-            'Grafik' = (@($o.Gpu) -join '; '); 'Monitore' = (@($o.Monitors) -join '; '); 'Defender' = $o.Defender; 'Virenschutz' = (@($o.Antivirus) -join ', ') }
+            'Grafik' = (@($o.Gpu) -join '; '); 'Monitore' = (@($o.Monitors) -join '; '); 'Defender' = $o.Defender; 'Virenschutz' = (Get-DUSecurityText $o).Virenschutz }
         [void]$sb.Append("<h2>$(& $enc $o.ComputerName)</h2><table class=`"kv`">")
         foreach ($k in $kv.Keys) { [void]$sb.Append("<tr><td>$(& $enc $k)</td><td>$(& $enc $kv[$k])</td></tr>") }
         [void]$sb.Append('</table><h3>Laufwerke</h3><table><tr><th>LW</th><th>Name</th><th>Größe GB</th><th>Frei GB</th><th>Belegt</th><th>BitLocker</th></tr>')
@@ -4055,6 +4113,7 @@ function Install-DURsatTools {
 }
 
 . (Join-Path $PSScriptRoot 'Private\DomainDoc.ps1')
+. (Join-Path $PSScriptRoot 'Private\AvDetect.ps1')
 . (Join-Path $PSScriptRoot 'Private\Extras.ps1')
 . (Join-Path $PSScriptRoot 'Private\Policy.ps1')
 . (Join-Path $PSScriptRoot 'Private\Users.ps1')
