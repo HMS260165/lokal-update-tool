@@ -265,7 +265,7 @@ function Get-DUBackupAge {
 
 # ------------------------------ Datensicherung ------------------------------
 $script:BackupBlock = {
-    $o = [ordered]@{ Name = $env:COMPUTERNAME; Wsb = $null; Veeam = @(); VeeamSvc = @(); Shadows = @(); Other = @(); Wbadmin = ''; FileHistory = @(); ClientBackup = $null; OneDrive = @(); Aip = $null; Vm = $null }
+    $o = [ordered]@{ Name = $env:COMPUTERNAME; Wsb = $null; Veeam = @(); VeeamSvc = @(); Shadows = @(); Other = @(); Wbadmin = ''; FileHistory = @(); ClientBackup = $null; OneDrive = @(); Aip = $null; Vm = $null; AdCopy = $null }
     # Virtuelle Maschine (ab v5.9.2): Hyper-V trägt den Namen des Hosts in die Registry der VM ein (Datenaustausch), VMware u. a. nicht
     try {
         $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop; $mm = "$($cs.Manufacturer) $($cs.Model)"
@@ -283,6 +283,18 @@ $script:BackupBlock = {
             $o.Wsb = [pscustomobject]@{ LastSuccess = $s.LastSuccessfulBackupTime; LastResult = [string]$s.LastBackupResultHR; LastTime = $s.LastBackupTime; Next = $s.NextBackupTime; Versions = [int]$s.NumberOfVersions; Detailed = [string]$s.DetailedMessage }
         }
     } catch { $o.Wbadmin = $_.Exception.Message }
+    # Eigene AD-Kopie auf Domänencontrollern (ab v5.10, AdSicherung.ps1)
+    try {
+        $ad = Join-Path $env:ProgramData 'WinDomainToolkit-ADSicherung'
+        if (Test-Path -LiteralPath (Join-Path $ad 'einstellungen.json')) {
+            $st = $null; $sf = Join-Path $ad 'stand.json'; if (Test-Path -LiteralPath $sf) { $st = [IO.File]::ReadAllText($sf) | ConvertFrom-Json }
+            $cf = [IO.File]::ReadAllText((Join-Path $ad 'einstellungen.json')) | ConvertFrom-Json
+            $utc = { param($x) if ($x -is [datetime]) { $x.ToLocalTime() } elseif ($x) { [datetime]::Parse([string]$x, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime() } }
+            $dir = if ($st) { [string]$st.Ordner } else { '' }
+            $o.AdCopy = [pscustomobject]@{ Target = [string]$cf.Ziel; Days = [int]$cf.Tage; Since = (& $utc $cf.Seit); Last = $(if ($st) { & $utc $st.Erfolg }); Tried = $(if ($st) { & $utc $st.Versuch }); Ok = [bool]($st -and $st.Ok)
+                                           Text = $(if ($st) { [string]$st.Text } else { '' }); Folder = $dir; Missing = [bool]($dir -and -not $dir.StartsWith('\\') -and -not (Test-Path -LiteralPath $dir)) }
+        }
+    } catch { }
     foreach ($ln in @('Veeam Agent', 'Veeam Backup')) {
         try {
             foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = $ln; Id = 190 } -MaxEvents 10 -ErrorAction Stop)) {
@@ -513,6 +525,16 @@ function Get-DUBackupFindings {
             $amp = 'Grün'; $rec = ''; if ($h -gt [int]$Settings.ShadowMaxHours) { $amp = 'Gelb'; $rec = "Letzte Schattenkopie älter als $($Settings.ShadowMaxHours) Stunden: Zeitplan der Schattenkopien (Vorgängerversionen) prüfen." }
             & $R 'B04' "Schattenkopien $($sh.Volume)" $amp "$($sh.Count) Kopien, letzte $(try { ([datetime]$sh.Last).ToString('dd.MM.yyyy HH:mm') } catch { '?' })" $rec $script:DUMonDocs.Vss
         }
+        $adc = $null
+        if ($d.PSObject.Properties['AdCopy'] -and $d.AdCopy) {
+            # AD-Kopie: Feste Obergrenze 14 Tage, Wochenenden zählen mit. Zählt als Sicherung dieses Domänencontrollers, aber nur, wenn es keine andere gibt.
+            $c = $d.AdCopy; $days = if ($c.Last) { ($Now - [datetime]$c.Last).TotalDays } else { 9999 }
+            $amp = 'Grün'; $rec = ''
+            if ($c.Missing) { $amp = 'Rot'; $rec = "Der Ordner der letzten Kopie fehlt: $($c.Folder). Neue Kopie anlegen: Ueberwachung\AD-Sicherung.cmd, Auswahl J." }
+            elseif ($days -gt 14 -and -not (-not $c.Tried -and $c.Since -and ($Now - [datetime]$c.Since).TotalDays -lt 1)) { $amp = 'Rot'; $rec = 'Keine AD-Kopie aus den letzten 14 Tagen: Aufgabe WinDomainToolkit-ADSicherung auf diesem Server prüfen, dann Ueberwachung\AD-Sicherung.cmd, Auswahl J.' }
+            elseif (-not $c.Ok -or $days -gt [int]$c.Days + 2) { $amp = 'Gelb'; $rec = 'Letzter Versuch fehlgeschlagen, überfällig oder noch nicht gelaufen. Die Aufgabe versucht es täglich erneut.' }
+            $adc = @{ Amp = $amp; Rec = $rec; Val = "Ziel $($c.Target), letzte erfolgreiche $(if ($c.Last) { ([datetime]$c.Last).ToString('dd.MM.yyyy HH:mm') } else { 'keine' })$(if ($c.Text) { ": $($c.Text)" })" }
+        }
         $hn = ''; $src = $null
         if (-not $found -and -not $NoHost -and $d.PSObject.Properties['Vm'] -and $d.Vm) {
             $hn = Get-DUBackupHostName $d $Settings
@@ -525,7 +547,15 @@ function Get-DUBackupFindings {
             }
             if ($best -and (-not $hn -or ($best.Ev.Result -ne 'Failed' -and (Get-DUBackupAge $best.Ev.Time $Settings $Now $max).Hours -le $max))) { $hn = [string]$best.From.Name; $src = $best.From }
         }
-        if ($hn) { Get-DUHostBackupFinding -Entry $d -HostName $hn -HostData $src -Settings $Settings -Now $Now }
+        $hf = @(if ($hn) { Get-DUHostBackupFinding -Entry $d -HostName $hn -HostData $src -Settings $Settings -Now $Now })
+        # Nirgends eine andere Sicherung: Eine aktuelle AD-Kopie gilt dann als Datensicherung. Eine andere, die fehlschlägt oder zu alt ist, bleibt rot.
+        $only = $adc -and $adc.Amp -ne 'Rot' -and -not $found -and (-not $hf.Count -or $hf[0].Wert -like 'Weder in der VM*')
+        if ($adc) {
+            if ($only) { & $R 'B11' 'Datensicherung: nur AD-Kopie' $adc.Amp "$($adc.Val). Gesichert ist nur das Active Directory, nicht der ganze Server." "$($adc.Rec) Dateien, Programme und Windows dieses Servers sind nicht gesichert. Fallen alle Domänencontroller aus, braucht es eine Abbild- oder Systemstatus-Sicherung.".Trim() '' }
+            else { & $R 'B11' 'AD-Kopie (zusätzlich)' $adc.Amp $adc.Val $adc.Rec '' }
+        }
+        if ($only) { }
+        elseif ($hf.Count) { $hf }
         elseif (-not $found) {
             if (Test-DULokal) { & $R 'B05' 'Datensicherung erkannt' 'Rot' 'kein Dateiversionsverlauf, keine Windows-Sicherung, kein Veeam, kein ActiveImage Protector, keine bekannte Sicherungssoftware gefunden' 'Sicherung auf ein externes Laufwerk oder NAS einrichten (z. B. Dateiversionsverlauf oder Veeam Agent Free) und das Laufwerk danach trennen - Schattenkopien und OneDrive-Synchronisation ersetzen keine Sicherung.' $script:DUMonDocs.FileHistory }
             else { & $R 'B05' 'Datensicherung erkannt' 'Rot' 'keine Windows Server-Sicherung, kein Veeam, kein ActiveImage Protector, keine bekannte Sicherungssoftware gefunden' $(if (-not $NoHost -and $d.PSObject.Properties['Vm'] -and $d.Vm) { "Virtuelle Maschine ($($d.Vm.Type)), der Host ist von hier nicht erkennbar. Wird sie von außen gesichert, den Windows-Computer mit der Sicherungssoftware angeben (Fenster Datensicherung, Knopf Sicherungscomputer, oder Ueberwachung.cmd, Auswahl H)$($q = @($Data | Where-Object { $_ -and -not $_.Error -and $_.PSObject.Properties['Aip'] -and $_.Aip } | ForEach-Object { [string]$_.Name }); if ($q) { ". ActiveImage Protector gefunden auf: $($q -join ', ')" }). Sonst Sicherung einrichten." } else { 'Sicherung einrichten (z. B. Windows Server-Sicherung oder Veeam Agent) - Schattenkopien ersetzen keine Sicherung.' }) $script:DUMonDocs.Wsb }
