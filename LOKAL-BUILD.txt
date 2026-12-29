@@ -1,4 +1,4 @@
-Lokal-Update-Tool 1.7.1
-Erzeugt am 2026-12-29 08:52 mit Tools\Build-LokalUpdate.ps1
-Quelle: https://github.com/HMS260165/windomain-toolkit (Modul DomainUpdate 5.12.1), Commit e7ba12130f0261afc3f8913176d90ac8fbdb5650
+Lokal-Update-Tool 1.7.2
+Erzeugt am 2026-12-29 08:58 mit Tools\Build-LokalUpdate.ps1
+Quelle: https://github.com/HMS260165/windomain-toolkit (Modul DomainUpdate 5.12.2), Commit f197ad4ca18deb862453ff6b77668b4a490576bc
 Fehlerbehebungen bitte im WinDomain Toolkit machen und dieses Paket neu erzeugen.
