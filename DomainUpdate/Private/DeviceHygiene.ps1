@@ -701,7 +701,7 @@ table{border-collapse:collapse;margin:6px 0 12px;width:100%}td,th{border:1px sol
 <table style="width:auto"><tr><th>Ampel</th><th>Gerät</th><th>Rot</th><th>Gelb</th></tr>$($sum -join '')</table>
 $($sec -join "`n")
 <p class="m">Korrekturen im Menü Prüfen und Überwachen bzw. mit Geraete-Hygiene\Geraete-Korrektur.cmd (immer Vorschau, Rückfrage, Sicherung der alten Werte unter Cache\AdBackup; rückgängig mit Restore-DUDeviceHealthFix). Härtungen sind optional. Das Tool startet nie selbst neu.</p>
-</body></html>
+$(Get-DUReportFooter)</body></html>
 "@
         $hf = Join-Path $Path 'Geraete-Pruefung.html'
         [IO.File]::WriteAllText($hf, $html, (New-Object Text.UTF8Encoding($true)))

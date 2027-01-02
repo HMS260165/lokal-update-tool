@@ -3,6 +3,11 @@
 # Benachrichtigung allgemein, zeitgesteuerte Dokumentation
 # =============================================================================
 
+function Get-DUReportFooter {
+    # Fußzeile aller HTML-Berichte und der daraus erzeugten PDFs: Hersteller des Tools, Impressum und Datenschutz. Die Adressen stehen ausgeschrieben, damit sie auch gedruckt lesbar sind.
+    '<p style="margin-top:22px;border-top:1px solid #ccc;padding-top:6px;color:#666;font-size:11px">' + $script:DUProductName + ' von Sachverständigenbüro Schulte &middot; Impressum: <a href="https://itschulte.de/impressum.html">itschulte.de/impressum.html</a> &middot; Datenschutz: <a href="https://itschulte.de/datenschutz.html">itschulte.de/datenschutz.html</a></p>'
+}
+
 function Send-DUMessage {
     <#
     .SYNOPSIS  Allgemeine Benachrichtigung an Teams (Notify.TeamsWebhook) und/oder per Mail (Reporting.SmtpServer/MailTo).
@@ -177,7 +182,7 @@ table{border-collapse:collapse;margin:6px 0 12px}td,th{border:1px solid #ccc;pad
         foreach ($r in $rows) { [void]$sb.Append("<tr><td>$(& $enc $r.Computer)</td><td>$(& $enc $r.WindowsAktivierung)</td><td>$(if ($r.OEMKeyImBios) { 'ja' } else { 'nein' })</td><td>$(& $enc $r.Office)</td><td>$(& $enc "$($r.Hersteller) $($r.Modell)")</td><td>$(& $enc $r.Seriennummer)</td><td>$(& $enc $r.BIOSDatum)</td><td>$(& $enc $r.OSInstalliert)</td><td>$(if ($r.Garantie) { "<a href='$(& $enc $r.Garantie)' target='_blank'>prüfen</a>" })</td></tr>") }
         [void]$sb.Append('</table><h2>Ereignisprotokoll</h2><table><tr><th>Computer</th><th>Tage</th><th>Systemfehler</th><th>Anwendungsfehler</th><th>Bluescreens</th><th>Unerwartet aus</th><th>Stromausfall (41)</th><th>Fehlanmeldungen</th><th>häufigste Fehlanmeldungen</th></tr>')
         foreach ($r in $rows) { [void]$sb.Append("<tr><td>$(& $enc $r.Computer)</td><td>$(& $enc $r.EreignisTage)</td><td>$(& $enc $r.Systemfehler)</td><td>$(& $enc $r.Anwendungsfehler)</td><td$(if ([int]("0$($r.Bluescreens)") -gt 0) { " style='background:#FFE082'" })>$(& $enc $r.Bluescreens)</td><td>$(& $enc $r.UnerwartetAus)</td><td>$(& $enc $r.StromAus41)</td><td>$(& $enc $r.FehlAnmeldungen)</td><td>$(& $enc $r.FehlAnmeldungenTop)</td></tr>") }
-        [void]$sb.Append('</table></body></html>')
+        [void]$sb.Append("</table>$(Get-DUReportFooter)</body></html>")
         $html = Join-Path $Path 'Sicherheit.html'
         [IO.File]::WriteAllText($html, $sb.ToString(), (New-Object Text.UTF8Encoding($true)))
         if ('Html' -in $Format) { $files += $html }

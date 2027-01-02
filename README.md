@@ -13,7 +13,7 @@ Das Lokal-Update-Tool ist die Einzelplatz-Ausgabe des [WinDomain Toolkit](https:
 
 ## Autor und Lizenz
 
-**Sachverständigenbüro Schulte** – Webseite: [itschulte.de](https://itschulte.de) – Kontakt: [info@itschulte.de](mailto:info@itschulte.de) – GitHub: [HMS260165](https://github.com/HMS260165)
+**Sachverständigenbüro Schulte** – Webseite: [itschulte.de](https://itschulte.de) – Kontakt: [info@itschulte.de](mailto:info@itschulte.de) – Impressum: [itschulte.de/impressum.html](https://itschulte.de/impressum.html) – Datenschutz: [itschulte.de/datenschutz.html](https://itschulte.de/datenschutz.html) – GitHub: [HMS260165](https://github.com/HMS260165)
 
 Lizenz: [MIT](LICENSE). Fehler und Wünsche gern als [Issue](https://github.com/HMS260165/lokal-update-tool/issues).
 

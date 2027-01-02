@@ -974,7 +974,7 @@ table{border-collapse:collapse;margin:6px 0 12px}td,th{border:1px solid #ccc;pad
 <h2>Vorschlag: Laufwerke je System</h2>
 <p><b>Grundsätze:</b> Laufwerksbuchstaben nur für Benutzer an <b>Arbeitsplätzen</b> (und Terminalservern), zugeordnet per Gruppenrichtlinie und <b>Sicherheitsgruppe</b> (je Abteilung eine Gruppe, die auch die NTFS-Rechte trägt). Auf <b>Servern und Domänencontrollern keine Laufwerke</b> - Dienste und Admins greifen per UNC zu; verbundene Laufwerke auf Servern erleichtern Verschlüsselungstrojanern die Ausbreitung. Feste Buchstaben domänenweit gleich halten (z. B. H: persönlich, G: Firmendaten, P: gemeinsam, S: Scans, T: Austausch), A-E und lokale USB-Buchstaben meiden, Anmeldeskripte mit „net use“ durch GPO ersetzen.</p>
 $(& $tbl $D.Suggest @('Letter', 'Path', 'Category', 'Target', 'Systems', 'Reason') @('LW', 'Ziel', 'Art', 'für', 'Systeme', 'Begründung'))
-</body></html>
+$(Get-DUReportFooter)</body></html>
 "@
         $hf = Join-Path $Path 'Richtlinien.html'
         [IO.File]::WriteAllText($hf, $html, (New-Object Text.UTF8Encoding($true)))

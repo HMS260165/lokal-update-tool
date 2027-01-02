@@ -607,7 +607,7 @@ table{border-collapse:collapse;margin:6px 0 12px;width:100%}td,th{border:1px sol
 <p class="kpi"><span style="background:$($col[$tot])">Gesamt: $tot</span><span style="background:$($col.Rot)">Rot $(& $cnt 'Rot')</span><span style="background:$($col.Gelb)">Gelb $(& $cnt 'Gelb')</span><span style="background:$($col['Grün'])">Grün $(& $cnt 'Grün')</span><span style="background:$($col.Info)">Info $(& $cnt 'Info')</span></p>
 $($sec -join "`n")
 <p class="m">Korrekturen im Menü Prüfen und Überwachen bzw. mit AD-Hygiene\AD-Korrektur.cmd (immer mit Vorschau, Rückfrage und Sicherung unter Cache\AdBackup). Grundlage: Microsoft-Empfehlungen zur AD-Absicherung und BSI IT-Grundschutz (APP.2.2 Active Directory) als Orientierung.</p>
-</body></html>
+$(Get-DUReportFooter)</body></html>
 "@
         $hf = Join-Path $Path 'AD-Pruefung.html'
         [IO.File]::WriteAllText($hf, $html, (New-Object Text.UTF8Encoding($true)))

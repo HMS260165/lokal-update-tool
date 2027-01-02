@@ -330,7 +330,7 @@ table{border-collapse:collapse;margin:6px 0 12px;width:100%}td,th{border:1px sol
 </style></head><body><h1>Sicherheitsbericht $((Get-Date).ToString('MMMM yyyy', [Globalization.CultureInfo]'de-DE'))</h1><p class="m">Erstellt $(Get-Date -Format 'dd.MM.yyyy HH:mm') mit DomainUpdate - nur gelesen, nichts geändert. Inaktive Konten sind Vorschläge und werden nicht automatisch deaktiviert.</p>
 <table style="width:auto"><tr><th>Bereich</th><th>Rot</th><th>Gelb</th><th>Einträge</th></tr>$sumHtml</table>
 $(if ($iss) { $det } else { '<p>Keine Auffälligkeiten.</p>' })
-</body></html>
+$(Get-DUReportFooter)</body></html>
 "@
     $hf = Join-Path $Path 'Sicherheitsbericht.html'
     [IO.File]::WriteAllText($hf, $html, (New-Object Text.UTF8Encoding($true)))

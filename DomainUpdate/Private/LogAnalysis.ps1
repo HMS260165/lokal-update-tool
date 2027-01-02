@@ -510,7 +510,7 @@ body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#222;font-size:13px
 table{border-collapse:collapse;margin:6px 0 12px;width:100%}td,th{border:1px solid #ccc;padding:4px 7px;text-align:left;vertical-align:top}th{background:#eef3f8}.m{color:#777;font-size:11px}
 @media print{body{margin:0;font-size:10px}tr{page-break-inside:avoid}td{print-color-adjust:exact;-webkit-print-color-adjust:exact}}@page{size:A4 landscape;margin:10mm}
 </style></head><body><h1>Loganalyse: Ereignisprotokolle der Arbeitsstationen und Server</h1><p class="m">Erstellt $(Get-Date -Format 'dd.MM.yyyy HH:mm') mit dem Lokal-Update-Tool - nur lesend, Regeln L01-L34, häufige Fehler L99, Angriffe von außen E, DHCP und DNS D</p>
-<table><tr><th>Ampel</th><th>Computer</th><th>Rot</th><th>Gelb</th></tr>$($sum -join '')</table>$($sec -join '')</body></html>
+<table><tr><th>Ampel</th><th>Computer</th><th>Rot</th><th>Gelb</th></tr>$($sum -join '')</table>$($sec -join '')$(Get-DUReportFooter)</body></html>
 "@
     $h = Join-Path $Path 'Loganalyse.html'; [IO.File]::WriteAllText($h, $html, (New-Object Text.UTF8Encoding($true)))
     Get-Item $Path

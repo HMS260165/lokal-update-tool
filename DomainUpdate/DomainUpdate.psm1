@@ -1136,7 +1136,7 @@ tr.Failed td:nth-child(2){background:#f2dede} tr.Unreachable td:nth-child(2){bac
         }
         [void]$sb.Append('</table>')
     }
-    [void]$sb.Append('</body></html>')
+    [void]$sb.Append("$(Get-DUReportFooter)</body></html>")
     $htmlPath = Join-Path $OutputPath 'Report.html'
     [System.IO.File]::WriteAllText($htmlPath, $sb.ToString(), (New-Object System.Text.UTF8Encoding($true)))
 
@@ -3251,7 +3251,7 @@ table{border-collapse:collapse;font-size:12px} th,td{border:1px solid #ddd;paddi
             [void]$sb.Append('</table>')
         }
     }
-    [void]$sb.Append('</body></html>')
+    [void]$sb.Append("$(Get-DUReportFooter)</body></html>")
     [IO.File]::WriteAllText($OutputPath, $sb.ToString(), (New-Object Text.UTF8Encoding($true)))
     Write-DULog "Compliance-Dashboard: $OutputPath (Grün $(& $cnt 'Grün'), Gelb $(& $cnt 'Gelb'), Rot $(& $cnt 'Rot'))" 'OK'
     Get-Item $OutputPath
@@ -3777,7 +3777,7 @@ table{font-size:10px;page-break-inside:auto}tr{page-break-inside:avoid}th,.bar i
         [void]$sb.Append('<h3>USB-Geräte</h3>' + (& $tbl @($o.Usb) @('Class', 'Name', 'Manufacturer', 'Status')))
         [void]$sb.Append("<h3>Software ($(@($o.Software).Count))</h3>" + (& $tbl @($o.Software) @('Name', 'Version', 'Publisher', 'InstallDate', 'Scope')))
     }
-    [void]$sb.Append('</body></html>')
+    [void]$sb.Append("$(Get-DUReportFooter)</body></html>")
     if (-not $Path) {
         $rd = $cfg.Reporting.OutputPath; if (-not (Test-Path $rd)) { New-Item -ItemType Directory -Path $rd -Force | Out-Null }
         $Path = Join-Path $rd ("Systemdetails_{0}_{1}.html" -f $(if ($data.Count -eq 1) { $data[0].ComputerName } else { 'Alle' }), (Get-Date -Format 'yyyyMMdd_HHmm'))

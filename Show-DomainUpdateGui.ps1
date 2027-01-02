@@ -4749,7 +4749,8 @@ $ui.MnuAbout.Add_Click({ try {
     if ($man.Copyright) { $lines += $man.Copyright }; $lines += 'Freie Nutzung ohne Gewähr'
     $w.FindName('AText').Text = ($lines -join "`n")
     $tb = $w.FindName('ALinks')
-    foreach ($u in @($pd.Website, $pd.ProjectUri, $pd.LicenseUri) | Where-Object { $_ }) {
+    foreach ($l in @(@('Webseite', $pd.Website), @('Impressum', $pd.Imprint), @('Datenschutz', $pd.Privacy), @('Projekt', $pd.ProjectUri), @('Lizenz', $pd.LicenseUri)) | Where-Object { $_[1] }) {
+        $u = [string]$l[1]; $tb.Inlines.Add((New-Object System.Windows.Documents.Run("$($l[0]): ")))
         $h = New-Object System.Windows.Documents.Hyperlink((New-Object System.Windows.Documents.Run($u))); $h.Tag = $u
         $h.Add_Click({ try { Start-Process $this.Tag } catch { } }); $tb.Inlines.Add($h); $tb.Inlines.Add((New-Object System.Windows.Documents.LineBreak))
     }

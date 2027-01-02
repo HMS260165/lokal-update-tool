@@ -1,6 +1,6 @@
 ﻿@{
     RootModule        = 'DomainUpdate.psm1'
-    ModuleVersion     = '5.13.0'
+    ModuleVersion     = '5.13.1'
     GUID              = '3f6c2a9e-8d41-4b7a-9c1e-5a2d7e0b4f13'
     Author            = 'Sachverständigenbüro Schulte'
     CompanyName       = 'Sachverständigenbüro Schulte'
@@ -42,6 +42,8 @@
             ProjectUri = 'https://github.com/HMS260165/lokal-update-tool'
             LicenseUri = 'https://github.com/HMS260165/lokal-update-tool/blob/main/LICENSE'
             Website    = 'https://itschulte.de'
+            Imprint    = 'https://itschulte.de/impressum.html'
+            Privacy    = 'https://itschulte.de/datenschutz.html'
             Contact    = 'info@itschulte.de'
         }
     }
