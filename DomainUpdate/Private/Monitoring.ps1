@@ -889,7 +889,7 @@ table{border-collapse:collapse;margin:6px 0 12px;width:100%}td,th{border:1px sol
 <h2>Offene Updates nach Dringlichkeit ($($v.Count))</h2>$(& $tbl $v @('Ampel', 'Prioritaet', 'Name', 'Anzahl', 'Computer', 'KEV', 'Frist', 'FristStatus', 'EPSS'))
 <h2>Zertifikate ($(@($c | Where-Object { $_.Ampel -in 'Rot', 'Gelb' }).Count) auffällig)</h2>$(& $tbl @($c | Where-Object { $_.Ampel -ne 'Grün' }) @('Ampel', 'Quelle', 'Name', 'Ablauf', 'Tage', 'Empfehlung'))
 <h2>Datensicherung</h2>$(& $tbl $b @('Ampel', 'Computer', 'Pruefung', 'Wert', 'Empfehlung'))
-</body></html>
+$(Get-DUReportFooter)</body></html>
 "@
     $hf = Join-Path $Path 'Ueberwachung.html'
     [IO.File]::WriteAllText($hf, $html, (New-Object Text.UTF8Encoding($true)))

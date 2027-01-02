@@ -886,7 +886,7 @@ ul.tree,ul.tree ul{list-style:none;margin:0;padding-left:18px}ul.tree li{positio
         else { [void]$sb.Append('<p class="m">Keine Änderungen (oder erster Scan = Ausgangsstand).</p>') }
         $nad = @($doc.Network | Where-Object { -not $_.InAD -and -not $_.IsGateway })
         if ($nad) { [void]$sb.Append("<p class='m'>$($nad.Count) Geräte im Netz sind nicht im AD (Drucker, Netzwerkgeräte, fremde Geräte) - bitte prüfen.</p>") }
-        [void]$sb.Append('</body></html>')
+        [void]$sb.Append("$(Get-DUReportFooter)</body></html>")
         $html = Join-Path $Path 'Dokumentation.html'
         [IO.File]::WriteAllText($html, $sb.ToString(), (New-Object Text.UTF8Encoding($true)))
         if ('Html' -in $Format) { $files += $html }

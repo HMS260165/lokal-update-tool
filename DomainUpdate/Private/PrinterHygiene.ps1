@@ -518,7 +518,7 @@ table{border-collapse:collapse;margin:6px 0 12px;width:100%}td,th{border:1px sol
 <table style="width:auto"><tr><th>Ampel</th><th>Server\Drucker</th><th>Rot</th><th>Gelb</th></tr>$($sum -join '')</table>
 $($sec -join "`n")
 <p class="m">Korrekturen im Menü Drucker bzw. mit Drucker\Drucker-Korrektur.cmd (immer Vorschau, Rückfrage, Sicherung unter Cache\AdBackup; rückgängig mit Restore-DUPrinterHealthFix). Standard-Zugangsdaten werden nie ausprobiert, nur als Hinweis genannt.</p>
-</body></html>
+$(Get-DUReportFooter)</body></html>
 "@
         $hf = Join-Path $Path 'Drucker-Pruefung.html'
         [IO.File]::WriteAllText($hf, $html, (New-Object Text.UTF8Encoding($true)))

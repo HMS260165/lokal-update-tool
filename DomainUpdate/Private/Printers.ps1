@@ -450,7 +450,7 @@ table{border-collapse:collapse;margin:6px 0 12px}td,th{border:1px solid #ccc;pad
 <h2>Druckerzuweisungen (GPOs, Bereitgestellte Drucker, Anmeldeskripte)</h2>$(& $tbl $D.Maps @('Path', 'Default', 'Kind', 'Filters', 'Part', 'Source', 'LinkedTo') @('Drucker', 'Standard', 'Art', 'Zielgruppe', 'Teil', 'Quelle', 'verknüpft mit'))
 <h2>Treiber</h2>$(& $tbl ($drivers | Sort-Object Server, Name) @('Server', 'Name', 'Manufacturer', 'Version', 'Type', 'PackageAware', 'Environment') @('Server', 'Name', 'Hersteller', 'Version', 'Typ', 'paketfähig', 'Plattform'))
 <p class="m"><b>Best Practices:</b> Drucker zentral auf einem Mitgliedsserver (nicht auf dem DC) freigeben und im AD veröffentlichen; Zuweisung per Gruppenrichtlinie an Sicherheitsgruppen (je Standort/Abteilung), nur auf Arbeitsplätzen; paketfähige Treiber (Typ 3 „package aware“ oder Typ 4) bzw. Treiber auf den Clients vorinstallieren; Benutzern keine Treiberinstallation erlauben; ungenutzte Treiber entfernen.</p>
-</body></html>
+$(Get-DUReportFooter)</body></html>
 "@
         $hf = Join-Path $Path 'Drucker.html'
         [IO.File]::WriteAllText($hf, $html, (New-Object Text.UTF8Encoding($true)))

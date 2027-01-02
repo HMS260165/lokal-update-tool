@@ -394,7 +394,7 @@ table{border-collapse:collapse;margin:6px 0 12px;width:100%}td,th{border:1px sol
 @media print{body{margin:0;font-size:10px}table{font-size:9px}tr{page-break-inside:avoid}td{print-color-adjust:exact;-webkit-print-color-adjust:exact}}@page{size:A4 landscape;margin:10mm}
 </style></head><body><h1>Netzwerkgeräte und Fernwartungskarten</h1><p class="m">Erstellt $(Get-Date -Format 'dd.MM.yyyy HH:mm') mit DomainUpdate. Standard-Zugangsdaten sind nur Hinweise - sie werden nie ausprobiert.</p>
 $($sec -join "`n")
-</body></html>
+$(Get-DUReportFooter)</body></html>
 "@
         $hf = Join-Path $Path 'Netzwerkgeraete.html'
         [IO.File]::WriteAllText($hf, $html, (New-Object Text.UTF8Encoding($true)))

@@ -157,7 +157,7 @@ function Export-DUNetworkMap {
 @media print{body{margin:0}svg{print-color-adjust:exact;-webkit-print-color-adjust:exact}}@page{size:A3 landscape;margin:8mm}</style></head><body>
 <h1>Netzwerkplan $(& $enc $t.Domain)</h1><p class="m">Stand der Erfassung: $(& $enc $t.Created) · erstellt $(Get-Date -Format 'dd.MM.yyyy HH:mm') mit $(& $enc $script:DUProductName) · $(@($t.Devices).Count) Geräte in $(@($t.Subnets).Count) Netzen</p>
 $(ConvertTo-DUNetworkMapSvg -Topology $t)
-</body></html>
+$(Get-DUReportFooter)</body></html>
 "@
     $hf = Join-Path $Path 'Netzwerkplan.html'; [IO.File]::WriteAllText($hf, $html, (New-Object Text.UTF8Encoding($true)))
     $files = @(); if ('Html' -in $Format) { $files += $hf }
